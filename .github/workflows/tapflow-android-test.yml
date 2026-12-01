@@ -70,8 +70,8 @@ jobs:
 
       - name: Initialize Tapflow Admin & Start Relay + Agent
         env:
-          TAPFLOW_ADMIN_EMAIL: ${{ secrets.TAPFLOW_ADMIN_EMAIL || "admin@tapflow.local" }}
-          TAPFLOW_ADMIN_PASSWORD: ${{ secrets.TAPFLOW_ADMIN_PASSWORD || "TapflowTest123!" }}
+          TAPFLOW_ADMIN_EMAIL: ${{ secrets.TAPFLOW_ADMIN_EMAIL || 'admin@tapflow.local' }}
+          TAPFLOW_ADMIN_PASSWORD: ${{ secrets.TAPFLOW_ADMIN_PASSWORD || 'TapflowTest123!' }}
         run: |
           tapflow admin init --email "$TAPFLOW_ADMIN_EMAIL" --password "$TAPFLOW_ADMIN_PASSWORD" || true
           nohup tapflow start > /tmp/tapflow.log 2>&1 &
