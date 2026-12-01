@@ -1,0 +1,113 @@
+name: Tapflow Android APK Testing
+
+on:
+  workflow_dispatch:
+    inputs:
+      apk_path:
+        description: "Optional path to APK in repo. Leave empty to upload via Tapflow App Center."
+        required: false
+        default: ""
+      timeout_minutes:
+        description: "Auto-stop timeout in minutes (max 360)"
+        required: false
+        default: "60"
+
+jobs:
+  tapflow-android:
+    runs-on: macos-latest
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Install Tapflow
+        run: npm install -g tapflow
+
+      - name: Setup Android SDK & Emulator
+        run: |
+          tapflow setup android || true
+          echo "ANDROID_HOME=${ANDROID_HOME:-$HOME/Library/Android/sdk}" >> $GITHUB_ENV
+          echo "${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools" >> $GITHUB_PATH
+          echo "${ANDROID_HOME:-$HOME/Library/Android/sdk}/emulator" >> $GITHUB_PATH
+
+      - name: Start Android Emulator
+        run: |
+          AVD_NAME=$(emulator -list-avds | head -n 1)
+          if [ -z "$AVD_NAME" ]; then
+            echo "No AVD found, creating Pixel_6_API_34..."
+            sdkmanager "system-images;android-34;google_apis;arm64-v8a"
+            echo "no" | avdmanager create avd -n Pixel_6_API_34 -k "system-images;android-34;google_apis;arm64-v8a" --device "pixel_6"
+            AVD_NAME="Pixel_6_API_34"
+          fi
+          echo "Booting AVD: $AVD_NAME"
+          nohup emulator -avd "$AVD_NAME" -no-window -no-boot-anim -gpu swiftshader_indirect > /tmp/emulator.log 2>&1 &
+          adb wait-for-device
+          until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]; do
+            sleep 2
+          done
+          echo "Android Emulator is ready!"
+
+      - name: Install APK (if provided)
+        if: inputs.apk_path != ""
+        run: |
+          if [ -f "${{ inputs.apk_path }}" ]; then
+            adb install -r "${{ inputs.apk_path }}"
+          else
+            echo "Warning: APK not found at ${{ inputs.apk_path }}. You can still upload it via Tapflow App Center."
+          fi
+
+      - name: Initialize Tapflow Admin & Start Relay + Agent
+        env:
+          TAPFLOW_ADMIN_EMAIL: ${{ secrets.TAPFLOW_ADMIN_EMAIL || "admin@tapflow.local" }}
+          TAPFLOW_ADMIN_PASSWORD: ${{ secrets.TAPFLOW_ADMIN_PASSWORD || "TapflowTest123!" }}
+        run: |
+          tapflow admin init --email "$TAPFLOW_ADMIN_EMAIL" --password "$TAPFLOW_ADMIN_PASSWORD" || true
+          nohup tapflow start > /tmp/tapflow.log 2>&1 &
+          sleep 5
+          cat /tmp/tapflow.log
+
+      - name: Expose Tapflow Dashboard via Cloudflare Tunnel
+        run: |
+          brew install cloudflared
+          nohup cloudflared tunnel --url http://localhost:4000 > /tmp/cloudflared.log 2>&1 &
+          for i in $(seq 1 30); do
+            TUNNEL_URL=$(grep -oE "https://[a-zA-Z0-9.-]+\.trycloudflare\.com" /tmp/cloudflared.log | head -n 1 || true)
+            if [ -n "$TUNNEL_URL" ]; then
+              break
+            fi
+            sleep 2
+          done
+          echo "============================================================"
+          echo "Tapflow Dashboard URL: $TUNNEL_URL"
+          echo "Admin Email: ${TAPFLOW_ADMIN_EMAIL:-admin@tapflow.local}"
+          echo "Cancel this workflow run in GitHub Actions when done testing."
+          echo "============================================================"
+
+      - name: Keep workflow alive for testing
+        run: |
+          TIMEOUT_SEC=$(( ${{ inputs.timeout_minutes }} * 60 ))
+          echo "Keeping Tapflow running for ${{ inputs.timeout_minutes }} minutes (or until manually cancelled)..."
+          sleep "$TIMEOUT_SEC"
+
+      - name: Upload Tapflow & Emulator logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tapflow-logs
+          path: |
+            /tmp/tapflow.log
+            /tmp/emulator.log
+            /tmp/cloudflared.log
+          if-no-files-found: ignore
