@@ -48,6 +48,7 @@ jobs:
           AVD_NAME=$(emulator -list-avds | head -n 1)
           if [ -z "$AVD_NAME" ]; then
             echo "No AVD found, creating Pixel_6_API_34..."
+            yes | sdkmanager --licenses > /dev/null 2>&1 || true
             sdkmanager "system-images;android-34;google_apis;arm64-v8a"
             echo "no" | avdmanager create avd -n Pixel_6_API_34 -k "system-images;android-34;google_apis;arm64-v8a" --device "pixel_6"
             AVD_NAME="Pixel_6_API_34"
