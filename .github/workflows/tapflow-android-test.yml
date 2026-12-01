@@ -55,7 +55,7 @@ jobs:
             AVD_NAME="Pixel_6_API_34"
           fi
           echo "Booting AVD: $AVD_NAME"
-          nohup emulator -avd "$AVD_NAME" -no-window -no-boot-anim -no-audio -no-snapshot -gpu auto > /tmp/emulator.log 2>&1 &
+          nohup emulator -avd "$AVD_NAME" -no-window -no-boot-anim -no-audio -no-snapshot -accel off -gpu swiftshader_indirect > /tmp/emulator.log 2>&1 &
           EMU_PID=$!
           for i in $(seq 1 90); do
             if ! kill -0 $EMU_PID 2>/dev/null; then
