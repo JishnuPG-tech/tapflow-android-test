@@ -60,7 +60,7 @@ jobs:
           echo "Android Emulator is ready!"
 
       - name: Install APK (if provided)
-        if: inputs.apk_path != ""
+        if: inputs.apk_path != ''
         run: |
           if [ -f "${{ inputs.apk_path }}" ]; then
             adb install -r "${{ inputs.apk_path }}"
