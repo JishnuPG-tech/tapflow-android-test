@@ -44,6 +44,7 @@ jobs:
           echo "${ANDROID_HOME:-$HOME/Library/Android/sdk}/cmdline-tools/latest/bin" >> $GITHUB_PATH
 
       - name: Start Android Emulator
+        timeout-minutes: 8
         run: |
           AVD_NAME=$(emulator -list-avds | head -n 1)
           if [ -z "$AVD_NAME" ]; then
@@ -54,12 +55,18 @@ jobs:
             AVD_NAME="Pixel_6_API_34"
           fi
           echo "Booting AVD: $AVD_NAME"
-          nohup emulator -avd "$AVD_NAME" -no-window -no-boot-anim -gpu swiftshader_indirect > /tmp/emulator.log 2>&1 &
-          adb wait-for-device
-          until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]; do
+          nohup emulator -avd "$AVD_NAME" -no-window -no-boot-anim -no-audio -no-snapshot -gpu auto > /tmp/emulator.log 2>&1 &
+          EMU_PID=$!
+          for i in $(seq 1 90); do
+            if ! kill -0 $EMU_PID 2>/dev/null; then
+              echo "Emulator exited:"; cat /tmp/emulator.log; exit 1
+            fi
+            if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]; then
+              echo "Android Emulator is ready!"; exit 0
+            fi
             sleep 2
           done
-          echo "Android Emulator is ready!"
+          echo "Emulator boot timed out:"; cat /tmp/emulator.log; exit 1
 
       - name: Install APK (if provided)
         if: inputs.apk_path != ''
